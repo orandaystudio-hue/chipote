@@ -1,5 +1,5 @@
 // La tele: sala con QR, rondas, castigos y marcador.
-import { Sim, R, DT, LEVELS, CURSES } from './sim.js';
+import { Sim, R, DT, LEVELS, CURSES, MODES } from './sim.js';
 import { MAPS, ARENAS } from './maps.js';
 import { View } from './view.js';
 import { hostRoom } from './net.js';
@@ -10,9 +10,9 @@ import { packer } from './snap.js';
 import { dressPanel } from './ropa.js';
 const $ = s => document.querySelector(s), MAX = 6, BOTS = ['Tía Chela', 'El Compa', 'Doña Pelos', 'Chuy', 'La Flaca', 'Beto'];
 const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
-const cfg = { map: 'azar', goal: 3, level: 'picante', total: 4 };
-const OPTS = { map: ['azar', ...ARENAS], goal: [1, 2, 3, 5], level: Object.keys(LEVELS), total: [2, 3, 4, 5, 6] };
-const label = (k, v) => k === 'map' ? (v === 'azar' ? 'Todos, revueltos' : MAPS[v].name) : k === 'level' ? LEVELS[v].name : k === 'goal' ? (v === 1 ? '1 ronda' : v + ' rondas') : v + ' peleadores';
+const cfg = { mode: 'mix', map: 'azar', goal: 3, level: 'picante', total: 4 };
+const OPTS = { mode: ['mix', ...Object.keys(MODES)], map: ['azar', ...ARENAS], goal: [1, 2, 3, 5], level: Object.keys(LEVELS), total: [2, 3, 4, 5, 6] };
+const label = (k, v) => k === 'mode' ? (v === 'mix' ? 'Todos los modos' : MODES[v].name) : k === 'map' ? (v === 'azar' ? 'Todos, revueltos' : MAPS[v].name) : k === 'level' ? LEVELS[v].name : k === 'goal' ? (v === 1 ? '1 ronda' : v + ' rondas') : v + ' peleadores';
 const screens = new Map(); // pantallas de otras casas: uid -> { ver, snap }
 const cast = m => { for (const s of screens.values()) if (s.ver?.open) s.ver.send(m); };
 const pack = packer(cast);
@@ -49,7 +49,7 @@ hostRoom({
   },
   onClose(c) { const k = String(c.metadata?.uid).slice(0, 40), sc = screens.get(k); if (sc && sc[c.metadata.ch] === c) { delete sc[c.metadata.ch]; if (c.metadata.ch === 'ver') screens.delete(k); } if (['ctl', 'ver'].includes(c.metadata?.ch)) { const p = players.find(q => q.conn === c); if (p) drop(p); } },
 });
-const uiState = () => ({ t: 'ui', phase, cfg, code, opts: Object.fromEntries(Object.entries(OPTS).map(([k, v]) => [k, v.map(o => [o, label(k, o)])])), list: players.map(p => ({ uid: p.uid, name: p.name, c: p.look.c1 })), lead: leader()?.uid, map: [$('#mapname').textContent, $('#maptip').textContent, $('#cursed').textContent], pick: pick && { uid: pick.p.uid, name: pick.p.name, opts: pick.opts.map(k => ({ k, ...CURSES[k] })), sel: pick.done ? curse : null }, board: roster.map(p => ({ name: p.name, c: p.look.c1, wins: p.wins })), champ: $('#champ').textContent });
+const uiState = () => ({ t: 'ui', rey: sim?.mode === 'rey', phase, cfg, code, opts: Object.fromEntries(Object.entries(OPTS).map(([k, v]) => [k, v.map(o => [o, label(k, o)])])), list: players.map(p => ({ uid: p.uid, name: p.name, c: p.look.c1 })), lead: leader()?.uid, map: [$('#mapname').textContent, $('#maptip').textContent, $('#cursed').textContent], pick: pick && { uid: pick.p.uid, name: pick.p.name, opts: pick.opts.map(k => ({ k, ...CURSES[k] })), sel: pick.done ? curse : null }, board: roster.map(p => ({ name: p.name, c: p.look.c1, wins: p.wins })), champ: $('#champ').textContent });
 const tell = (p, m) => { if (p?.on && p.conn?.open) p.conn.send(m); };
 function sync() {
   const list = players.map(p => ({ name: p.name, c: uiColor(p.look.c1), wins: p.wins, on: p.on }));
@@ -62,15 +62,15 @@ document.querySelectorAll('#opts button').forEach(b => b.onclick = () => { const
 
 // --- fases ---
 function show(p) { phase = p; document.body.dataset.phase = p; $('#pad').hidden = !(players.some(q => q.touch) && ['sala', 'cuenta', 'pelea'].includes(p)); sync(); }
-function useSim(o) { const old = sim; sim = new Sim(o); view.setSim(sim, o.fighters.map(f => f.look)); old?.free(); tags(); acc = 0; cast(pack.scene(sim)); }
+function useSim(o) { const old = sim; sim = new Sim(o); view.setSim(sim, o.fighters.map(f => f.look)); old?.free(); sim.fighters.forEach(f => f.human = !f.cpu); tags(); acc = 0; cast(pack.scene(sim)); }
 function lobbySim() { useSim({ map: 'lobby', fighters: players.map(p => ({ uid: p.uid, name: p.name, look: p.look })) }); }
 function lobby() { players = players.filter(p => p.on); players.forEach(p => p.wins = 0); bots = []; round = 0; curse = pick = null; scale = 1; snd.setMood(0); lobbySim(); show('sala'); }
 function go() { if (phase !== 'sala' && phase !== 'final') return; if (phase === 'final') return lobby(); players.forEach(p => p.wins = 0); round = 0; curse = null; bag = []; bots = BOTS.map(name => ({ uid: 'bot-' + name, name, look: randomLook(), wins: 0, bot: true })); newRound(); }
 function newRound() {
   round++; const n = Math.max(cfg.total, players.length, 2); roster = [...players, ...bots.slice(0, n - players.length)];
-  let map = cfg.map; if (map === 'azar') { if (!bag.length) { bag = [...ARENAS].sort(() => Math.random() - .5); if (bag.at(-1) === lastMap) bag.reverse(); } map = bag.pop(); } lastMap = map;
-  useSim({ map, curse, fighters: roster.map(p => ({ uid: p.uid, name: p.name, look: p.look, cpu: p.bot || !p.on ? cfg.level : null })) });
-  $('#mapname').textContent = MAPS[map].name; $('#maptip').textContent = MAPS[map].tip; $('#cursed').textContent = curse ? 'Castigo: ' + CURSES[curse].name : ''; pick = null; timer = 3.6; count = 4; scale = 1; snd.setMood(1); show('cuenta');
+  let map = cfg.map; if (map === 'azar') { if (!bag.length) { bag = [...ARENAS].sort(() => Math.random() - .5); if (bag.at(-1) === lastMap) bag.reverse(); } map = bag.pop(); } lastMap = map; const ms = Object.keys(MODES), mode = cfg.mode === 'mix' ? ms[(round - 1) % ms.length] : cfg.mode;
+  useSim({ map, mode, curse, fighters: roster.map(p => ({ uid: p.uid, name: p.name, look: p.look, cpu: p.bot || !p.on ? cfg.level : null })) });
+  $('#mapname').textContent = MODES[mode].name + ' en ' + MAPS[map].name.replace(/^El /, 'el ').replace(/^La/, 'la'); $('#maptip').textContent = MODES[mode].tip + ' ' + MAPS[map].tip; $('#cursed').textContent = curse ? 'Castigo: ' + CURSES[curse].name : ''; pick = null; timer = 3.6; count = 4; scale = 1; snd.setMood(1); show('cuenta');
 }
 function endRound() {
   const w = roster[sim.winner.i]; w.wins++; scale = .3; timer = 2.4; say(`¡Gana ${w.name}!`, uiColor(w.look.c1)); cast({ t: 'son', k: 'win' }); snd.sfx('win'); view.burst({ ...sim.pos(sim.winner), y: 2 }, 120, 6); tell(w, { t: 'fx', k: 'win' }); show('fin');
@@ -87,15 +87,15 @@ function final(w) { $('#champ').textContent = w.name; board($('#podium')); useSi
 // --- letreros ---
 let tagEls = [];
 function tags() { $('#tags').replaceChildren(...sim.fighters.map((f, i) => { const e = mk('div', 'tag'); const p = roster.find(q => q.uid === f.cfg.uid) || f.cfg; e.style.setProperty('--c', uiColor(p.look.c1)); e.append(mk('b', '', f.name), mk('i')); return e; })); tagEls = [...$('#tags').children]; }
-function drawTags() { sim.fighters.forEach((f, i) => { const e = tagEls[i], c = f.pose.head.c; if (!f.alive || !c) { e.style.opacity = 0; return; } const s = view.project({ x: c[0], y: c[1] + .62 + f.bump * .45, z: c[2] }); e.style.opacity = s.on ? 1 : 0; e.style.transform = `translate(${s.x}px,${s.y}px) translate(-50%,-100%)`; if (e.firstChild.textContent !== f.name) e.firstChild.textContent = f.name; e.lastChild.style.setProperty('--v', f.ko ? 1 : f.dmg / 100); e.classList.toggle('ko', f.ko > 0); }); }
+function drawTags() { sim.fighters.forEach((f, i) => { const e = tagEls[i], c = f.pose.head.c; if (!f.alive || !c) { e.style.opacity = 0; return; } const s = view.project({ x: c[0], y: c[1] + .62 + f.bump * .45, z: c[2] }); e.style.opacity = s.on ? 1 : 0; e.style.transform = `translate(${s.x}px,${s.y}px) translate(-50%,-100%)`; const nm = f.name + (sim.mode === 'rey' ? ' ' + Math.floor(f.pts) : ''); if (e.firstChild.textContent !== nm) e.firstChild.textContent = nm; e.lastChild.style.setProperty('--v', f.ko ? 1 : f.dmg / 100); e.classList.toggle('ko', f.ko > 0); }); }
 let sayT = 0; function say(t, c = '#fff') { cast({ t: 'di', x: t, c }); const e = $('#say'); e.textContent = t; e.style.setProperty('--c', c); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); sayT = 2; }
 function events() {
   if (sim.events.length) cast({ t: 'ev', at: performance.now(), l: sim.events.filter(e => e.t !== 'end').map(e => ({ t: e.t, pos: e.pos, power: e.power, kind: e.kind, soft: e.soft })) });
   for (const e of sim.events) {
     if (!document.hidden) view.event(e); const P = i => roster[i] ? players.find(p => p.uid === roster[i].uid) : null, fight = phase === 'pelea';
-    if (e.t === 'hit') { snd.sfx(e.kind === 'butt' ? 'butt' : e.kind === 'burn' ? 'burn' : 'hit', e.power); if (e.power > 26) stop = .055; const q = players.find(p => p.uid === sim.fighters[e.f]?.cfg.uid); tell(q, { t: 'fx', k: 'hit', p: Math.round(e.power) }); } else if (e.t !== 'sizzle') snd.sfx(e.t === 'sudden' ? 'warn' : e.t);
+    if (e.t === 'hit') { snd.sfx(snd.hitKind(e.kind), e.power); stop = Math.max(stop, e.kind === 'heavy' || e.kind === 'butt' ? .075 : .022); const who = e.by >= 0 && players.find(p => p.uid === sim.fighters[e.by]?.cfg.uid); if (who) tell(who, { t: 'fx', k: 'di', p: Math.round(e.power), h: snd.hitKind(e.kind) }); const q = players.find(p => p.uid === sim.fighters[e.f]?.cfg.uid); tell(q, { t: 'fx', k: 'hit', p: Math.round(e.power), h: snd.hitKind(e.kind) }); } else if (e.t !== 'sizzle') snd.sfx(e.t === 'sudden' ? 'warn' : e.t);
     if (fight && e.t === 'out') { const by = e.by >= 0 ? roster[e.by].name : null; say(by ? `${by} tiró a ${roster[e.f].name}` : `${roster[e.f].name} se cayó solo`, uiColor(roster[e.f].look.c1)); tell(P(e.f), { t: 'fx', k: 'out' }); }
-    if (e.t === 'warn') say(e.text, '#ffc02e'); if (e.t === 'sudden') say('¡Muerte súbita!', '#ff5d5d'); if (e.t === 'quake' && !e.soft) say('¡Está temblando!', '#ffc02e');
+    if (e.t === 'papa' && fight) { say(`¡La trae ${sim.fighters[e.f].name}!`, '#ff8a3d'); tell(P(e.f), { t: 'fx', k: 'papa' }); } if (e.t === 'zona' && fight) say('¡Se movió el cerro!', '#ffe14d'); if (e.t === 'grab' || e.t === 'throw') tell(P(e.f), { t: 'fx', k: e.t }); if (e.t === 'warn') say(e.text, '#ffc02e'); if (e.t === 'sudden') say('¡Muerte súbita!', '#ff5d5d'); if (e.t === 'quake' && !e.soft) say('¡Está temblando!', '#ffc02e');
   } sim.events.length = 0;
 }
 

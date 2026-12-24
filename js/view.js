@@ -2,9 +2,11 @@
 import * as T from '../vendor/three.js';
 import { Doll, flat, canvasTex } from './doll.js';
 import { PART_NAMES } from './parts.js';
+import { uiColor } from './looks.js';
 const PAPEL = ['#ff2e7e', '#00b8a9', '#ffc02e', '#7b3ff2', '#ff6b2c', '#8bd450'];
 const SKY = {
   lobby: ['#3a1050', '#ff5c8a', '#ffd9a0', 1.0], azotea: ['#372063', '#f2607d', '#ffc27a', 1.0], comal: ['#0e5a7a', '#1f8fa8', '#bfeadf', .95],
+  brincolin: ['#1d7fd1', '#7fd3f7', '#fff0c9', 1.15],
   trajineras: ['#2b9fd9', '#9be3ee', '#fff3cf', 1.25], feria: ['#0d0b2e', '#35206b', '#b0428f', .6], pastel: ['#7b3ff2', '#ff7fb0', '#ffd6b0', .95],
 };
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -34,10 +36,11 @@ export class View {
     s.add(new T.HemisphereLight(c, a, 1.5 * I));
     const sun = this.sun = new T.DirectionalLight(sim.mapId === 'feria' ? '#ffd6f2' : '#fff0d6', 2.7 * I + .5); sun.position.set(-7, 15, 8); sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 40 }); sun.shadow.normalBias = .03; s.add(sun);
     this.dolls = sim.fighters.map((f, i) => { const d = new Doll(looks[i]); s.add(d.root); return d; });
+    this.rings = sim.fighters.map((f, i) => { const m = new T.Mesh(this.rg ??= new T.RingGeometry(.42, .56, 28, 1, 0, 5.2), new T.MeshBasicMaterial({ color: uiColor(looks[i].c1), transparent: true, opacity: .9, side: T.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; s.add(m); return m; });
     this.confetti = new T.InstancedMesh(new T.PlaneGeometry(.13, .09), new T.MeshBasicMaterial({ side: T.DoubleSide }), 260); this.confetti.frustumCulled = false; this.bits = []; for (let i = 0; i < 260; i++) { this.confetti.setColorAt(i, new T.Color(PAPEL[i % 6])); this.bits.push({ life: 0, p: new T.Vector3(0, -99, 0), v: new T.Vector3() }); } this.bitI = 0; s.add(this.confetti);
     this['scene_' + sim.mapId]?.(s); this.resize(); this.first = true;
   }
-  setLook(i, look) { const o = this.dolls[i]; if (!o) return; this.scene.remove(o.root); this.scene.add((this.dolls[i] = new Doll(look)).root); }
+  setLook(i, look) { const o = this.dolls[i]; if (!o) return; this.scene.remove(o.root); this.scene.add((this.dolls[i] = new Doll(look)).root); this.rings[i].material.color.set(uiColor(look.c1)); }
   add(geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], parent = this.scene, shadow = false) { const m = new T.Mesh(geo, mat); m.position.set(...pos); m.rotation.set(...rot); m.castShadow = shadow; m.receiveShadow = true; m.userData.own = true; parent.add(m); return m; }
   papelPicado(a, b, n = 12) { // guirnalda propia de papel cortado
     const g = new T.Group(); this.scene.add(g); const A = new T.Vector3(...a), B = new T.Vector3(...b);
@@ -84,6 +87,12 @@ export class View {
     const n = 420, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = rnd(-70, 70); p[i * 3 + 1] = rnd(6, 60); p[i * 3 + 2] = rnd(-80, -45); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); this.scene.add(new T.Points(g, new T.PointsMaterial({ color: '#ffe9b8', size: .35, fog: false })));
     this.chain = this.add(new T.CylinderGeometry(.09, .09, 1, 8), flat('#d8d8e8', .3, .8), [0, 0, 0], [0, 0, 0], this.scene, true);
   }
+  scene_brincolin() {
+    this.add(new T.PlaneGeometry(200, 200), flat('#6cab3c'), [0, -5, 0], [-Math.PI / 2, 0, 0]); this.papelPicado([-12, 7.5, -8], [12, 7.5, -8], 20);
+    for (let i = 0; i < 15; i++) { const x = -32 + i * 4.6, z = -20 - (i % 3) * 5; this.add(new T.CylinderGeometry(.5, .7, 5, 8), flat('#8a5a34'), [x, -3, z]); this.add(new T.SphereGeometry(rnd(2.6, 3.8), 12, 9), flat(['#4f9a3a', '#66b144', '#3f8a45'][i % 3]), [x, 1.5, z]); }
+    for (const [x, z, c] of [[-10, -4, 0], [10.5, -3, 2], [-9.5, 5, 3]]) { this.add(new T.CylinderGeometry(1.7, 1.7, .2, 20), flat('#fff'), [x, -3.4, z]); this.add(new T.CylinderGeometry(.2, .2, 1.6, 8), flat('#bbb'), [x, -4.2, z]); this.add(new T.SphereGeometry(.7, 14, 10), flat(PAPEL[c], .3), [x, -2.7, z]); }
+    this.squares = [0, 1, 2, 3].map(i => { const m = this.add(new T.PlaneGeometry(5.1, 4.4), new T.MeshBasicMaterial({ color: '#ff2020', transparent: true, opacity: 0 }), [i & 1 ? 2.6 : -2.6, .03, i & 2 ? 2.25 : -2.25], [-Math.PI / 2, 0, 0]); m.receiveShadow = false; return m; });
+  }
   scene_pastel() {
     this.add(new T.CylinderGeometry(30, 30, .6, 48), M(rep(tex.tiles('#19a7a0', '#128c8c', 8), 10, 10)), [0, -7, 0]); this.add(new T.CylinderGeometry(8, 8.6, .5, 40), flat('#fff6e2', .3), [0, -6.4, 0]);
     for (let i = 0; i < 16; i++) { const a = rnd(3.3, 6.1), d = rnd(16, 34), b = this.add(new T.SphereGeometry(rnd(1, 1.8), 18, 14), flat(PAPEL[i % 6], .25), [Math.cos(a) * d, 0, Math.sin(a) * d]); const y = rnd(0, 12); this.anim.push(t => b.position.y = y + Math.sin(t * .8 + i) * .7); }
@@ -92,6 +101,9 @@ export class View {
   thing(t) { // convierte cada objeto físico en su dibujo
     const g = new T.Group(), S = t.size, A = (geo, mat, p, r) => this.add(geo, mat, p, r, g, true), base = () => t.shape === 'box' ? new T.BoxGeometry(...S) : t.shape === 'cyl' ? new T.CylinderGeometry(S[0], S[0], S[1], S[0] > 3 ? 56 : 20) : new T.SphereGeometry(S[0], 22, 16);
     const mk = {
+      zona: () => { const m = A(new T.CylinderGeometry(1.45, 1.45, .7, 40, 1, true), new T.MeshBasicMaterial({ color: '#ffc02e', transparent: true, opacity: .6, side: T.DoubleSide, depthWrite: false }), [0, .35, 0]), d = A(new T.CircleGeometry(1.45, 40), new T.MeshBasicMaterial({ color: '#ff2e7e', transparent: true, opacity: .75, depthWrite: false }), [0, .02, 0], [-Math.PI / 2, 0, 0]); for (const x of [m, d]) { x.castShadow = x.receiveShadow = false; } this.anim.push(t => m.scale.y = 1 + Math.sin(t * 4) * .2); },
+      inflable: () => { A(base(), flat('#2f80ed', .45)); for (let i = 0; i < 9; i++) { const c = A(new T.CylinderGeometry(.62, .62, 9.1, 16), flat(['#ffc02e', '#ff2e7e'][i % 2], .4), [-4.62 + i * 1.155, -.6, 0], [Math.PI / 2, 0, 0]); c.scale.set(1, 1, 1.03); c.castShadow = false; } },
+      torre: () => { A(base(), flat('#00b8a9', .4)); A(new T.SphereGeometry(.52, 16, 12), flat('#ff2e7e', .35), [0, 1.1, 0]); },
       stage: () => { A(base(), M(rep(tex.wood('#c8643c'), 3, 1))); for (let i = 0; i < 18; i++) A(new T.SphereGeometry(.1, 8, 6), flat('#ffe08a', .4, 0, 1.2), [-4.6 + i * .54, 0, 2.02]); },
       roof: () => { A(base(), M(rep(tex.tiles('#d9694a', '#c95a40', 8), 3, 2))); A(new T.BoxGeometry(12.7, 1.2, 8.7), flat('#f0b35a'), [0, -.75, 0]); },
       room: () => { A(base(), flat('#1fa39a')); A(new T.BoxGeometry(.7, 1.1, .06), flat('#7a2d57'), [-.5, -.1, .86]); A(new T.BoxGeometry(.6, .5, .06), flat('#ffe08a', .5, 0, .8), [.55, .15, .86]); },
@@ -114,7 +126,7 @@ export class View {
   burst(p, n, pow) { for (let i = 0; i < n; i++) { const b = this.bits[this.bitI = (this.bitI + 1) % this.bits.length]; b.life = rnd(.7, 1.5); b.p.set(p.x, p.y, p.z); b.v.set(rnd(-1, 1), rnd(.2, 1.5), rnd(-1, 1)).multiplyScalar(pow); b.r = rnd(0, 6); } }
   flash(p, c, s) { const m = new T.Mesh(this.fg ??= new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ color: c, transparent: true })); m.position.set(p.x, p.y, p.z); m.rotation.set(rnd(0, 3), rnd(0, 3), 0); m.life = 1; m.size = s; this.scene.add(m); this.puffs.push(m); }
   event(e) {
-    if (e.t === 'hit') { this.burst(e.pos, Math.min(26, 4 + e.power * .5 | 0), 2 + e.power * .04); this.flash(e.pos, e.kind === 'burn' ? '#ff7a1a' : '#fff3b0', .18 + e.power * .009); this.shake = Math.max(this.shake, Math.min(.5, e.power * .008)); }
+    if (e.t === 'hit') { this.burst(e.pos, Math.min(26, 4 + e.power * .5 | 0), 2 + e.power * .04); this.flash(e.pos, e.kind === 'burn' ? '#ff7a1a' : '#fff3b0', .18 + e.power * .009); this.shake = Math.max(this.shake, Math.min(.6, e.power * (e.kind === 'heavy' ? .02 : .009))); }
     if (e.t === 'boom') { this.burst(e.pos, 90, 7); this.flash(e.pos, '#ffc02e', 2.1); this.shake = .8; } if (e.t === 'ko') this.burst(e.pos, 30, 4); if (e.t === 'out') { this.burst({ ...e.pos, y: Math.max(e.pos.y, -1.5) }, 50, 6); this.shake = .4; } if (e.t === 'quake') this.shake = e.soft ? .3 : .9; if (e.t === 'crack') this.burst(e.pos, 10, 2);
   }
   project(p) { const v = new T.Vector3(p.x, p.y, p.z).project(this.cam); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, on: v.z < 1 }; }
@@ -126,6 +138,8 @@ export class View {
     sim.fighters.forEach((f, i) => { const d = this.dolls[i]; if (!f.alive) { d.root.visible = false; return; } for (const n of PART_NAMES) this.setPose(d.parts[n], f.pose[n], k); d.bump(f.bump, f.headR); d.tick(this.time, f.ko > 0); });
     if (this.wedge && sim.mapId === 'comal') this.wedge.forEach((w, i) => { const v = i === s.hot ? 1.5 : i === s.warm ? .5 + Math.sin(this.time * 18) * .4 : 0; w.material.emissiveIntensity += (v - w.material.emissiveIntensity) * .2; });
     if (sim.mapId === 'feria' && s.mazo?.pivot && s.mazo.c) { const a = new T.Vector3(s.mazo.pivot.x, s.mazo.pivot.y, s.mazo.pivot.z), b = new T.Vector3(...s.mazo.c.slice(0, 3)), d = a.clone().sub(b); this.chain.scale.y = d.length(); this.chain.position.copy(a).add(b).multiplyScalar(.5); this.chain.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); }
+    if (sim.mapId === 'brincolin') this.squares.forEach((q, i) => q.material.opacity = i === s.warm ? .3 + Math.sin(this.time * 18) * .2 : 0);
+    this.rings.forEach((r, i) => { const f = sim.fighters[i], c = f.pose.torso.c; if (!(r.visible = !!(f.human && f.alive && c))) return; r.position.set(c[0], Math.max(c[1] - .78, .04), c[2]); r.rotation.z = this.time; });
     this.anim.forEach(f => f(this.time));
     const o = this.tmp ??= new T.Object3D(); this.bits.forEach((b, i) => { if (b.life > 0) { b.life -= dt; b.v.y -= 9 * dt; b.v.multiplyScalar(1 - 1.4 * dt); b.p.addScaledVector(b.v, dt); if (b.life <= 0) b.p.y = -99; o.position.copy(b.p); o.rotation.set(b.r + this.time * 7, b.r, this.time * 5); o.updateMatrix(); this.confetti.setMatrixAt(i, o.matrix); } else if (this.first) { o.position.set(0, -99, 0); o.updateMatrix(); this.confetti.setMatrixAt(i, o.matrix); } }); this.confetti.instanceMatrix.needsUpdate = true;
     for (const p of [...this.puffs]) { p.life -= dt * 5; p.scale.setScalar(p.size * (1.6 - p.life * .8)); p.material.opacity = Math.max(p.life, 0); if (p.life <= 0) { this.scene.remove(p); p.material.dispose(); this.puffs.splice(this.puffs.indexOf(p), 1); } }

@@ -124,5 +124,22 @@ export const MAPS = {
     },
     avoid(s, p) { const t = s.state.shaking.find(t => Math.abs(t.x - p.x) < 1.2 && Math.abs(t.z - p.z) < 1.2); return t ? V.norm({ x: -p.x, y: 0, z: -p.z }) : null; },
   },
+  brincolin: {
+    name: 'El brincolín', tip: 'Brincas altísimo. Si se infla una esquina, quítate.', killY: -5, safe: center, spawns: ring(3.1),
+    build(s) {
+      s.add({ shape: 'box', size: [10.4, 1.2, 9], pos: [0, -.6, 0], look: 'inflable', bounce: .85, bouncy: true });
+      for (const x of [-4.8, 4.8]) for (const z of [-4.1, 4.1]) s.add({ shape: 'cyl', size: [.42, 1.9], pos: [x, .95, z], look: 'torre', bounce: .9 });
+      for (const [x, z] of [[-1.5, 0], [1.6, .6]]) s.add({ shape: 'ball', size: [.5], pos: [x, 1, z], type: 'dyn', mass: 2, look: 'lime', bounce: .9, damp: .2 });
+      Object.assign(s.state, { hot: -1, warm: -1, next: 8 });
+    },
+    corner: p => (p.x > 0 ? 1 : 0) + (p.z > 0 ? 2 : 0),
+    step(s) {
+      const S = s.state; if (s.time < S.next) return;
+      if (S.warm < 0) { S.warm = Math.floor(s.rng() * 4); S.next = s.time + 1.7; s.emit('warn', { pos: { x: S.warm & 1 ? 2.5 : -2.5, y: 0, z: S.warm & 2 ? 2.2 : -2.2 }, text: '¡Se infla esa esquina!' }); return; }
+      for (const f of s.fighters) { const p = s.pos(f); if (f.alive && p.y > 0 && p.y < 1.6 && this.corner(p) === S.warm) { s.kick(f, { x: Math.sign(p.x) * 2.6, y: 9, z: Math.sign(p.z) * 2.2 }); f.noHover = .3; f.stagger = .35; } }
+      s.emit('quake', { soft: true }); S.warm = -1; S.next = s.time + 7;
+    },
+    avoid(s, p) { return s.state.warm >= 0 && this.corner(p) === s.state.warm ? V.norm({ x: -p.x, y: 0, z: -p.z }) : null; },
+  },
 };
-export const ARENAS = ['azotea', 'comal', 'trajineras', 'feria', 'pastel'];
+export const ARENAS = ['brincolin', 'azotea', 'comal', 'trajineras', 'feria', 'pastel'];

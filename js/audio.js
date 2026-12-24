@@ -1,11 +1,12 @@
 // Todo el sonido se genera aquí: efectos y una base rítmica original.
 let A = null, out, music, on = true, noise, timer, beat = 0, nextT = 0, mood = 0;
-export function wake() {
+export const hitKind = k => ({ butt: 'butt', heavy: 'butt', burn: 'burn' })[k] || 'hit';
+export function wake(solo = false) {
   if (A) { A.resume(); return; }
   try { A = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-  out = A.createDynamicsCompressor(); out.connect(A.destination); music = A.createGain(); music.gain.value = .3; music.connect(out);
+  out = A.createDynamicsCompressor(); out.connect(A.destination); music = A.createGain(); music.gain.value = .17; music.connect(out);
   noise = A.createBuffer(1, A.sampleRate, A.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  nextT = A.currentTime + .1; timer = setInterval(sched, 60);
+  nextT = A.currentTime + .1; if (!solo) timer = setInterval(sched, 60);
 }
 export const isOn = () => on;
 export function toggle() { on = !on; if (A) (on ? A.resume() : A.suspend()); return on; }
@@ -27,8 +28,8 @@ function sched() {
 export function sfx(k, p = 10) {
   if (!A || !on || A.state !== 'running') return;
   ({
-    swing: () => hiss(900, .1, .16), hit: () => { tone(200 + Math.random() * 60, 55, .15, Math.min(.9, .3 + p * .02), 'triangle'); hiss(1500, .07, .5); }, butt: () => { tone(320, 60, .28, .9, 'square'); tone(900, 180, .2, .3); },
-    ko: () => [0, 1, 2, 3].forEach(i => tone(900 - i * 160, 700 - i * 150, .16, .3, 'triangle', A.currentTime + i * .1)), jump: () => tone(220, 520, .13, .16), grab: () => tone(420, 300, .06, .25, 'square'), throw: () => { hiss(600, .3, .4); tone(260, 700, .25, .2); },
+    swing: () => hiss(1100, .12, .3), papa: () => [0, .09].forEach(d => tone(980, 640, .09, .4, 'square', A.currentTime + d)), zona: () => tone(400, 900, .3, .3, 'triangle'), hit: () => { const r = .9 + Math.random() * .25; hiss(2600 * r, .035, 1.1, 'highpass'); hiss(700 * r, .11, 1.3); tone(210 * r, 48, .19, 1); tone(95 * r, 38, .16, .8, 'triangle'); }, butt: () => { hiss(3200, .05, 1.4, 'highpass'); hiss(420, .26, 1.7, 'lowpass'); tone(170, 30, .42, 1.3); tone(85, 28, .34, 1, 'triangle'); hiss(900, .16, .9, 'bandpass', A.currentTime + .03); },
+    ko: () => [0, 1, 2, 3].forEach(i => tone(900 - i * 160, 700 - i * 150, .16, .3, 'triangle', A.currentTime + i * .1)), jump: () => tone(220, 520, .13, .16), grab: () => { hiss(1300, .07, .8); tone(300, 130, .1, .6, 'triangle'); }, throw: () => { hiss(700, .34, .9); tone(180, 620, .28, .4); },
     out: () => { tone(760, 90, .8, .45, 'sawtooth'); hiss(500, .4, .5, 'lowpass', A.currentTime + .6); }, boom: () => { tone(120, 28, .7, 1); hiss(500, .6, 1, 'lowpass'); }, quake: () => hiss(130, .9, 1, 'lowpass'), burn: () => hiss(5000, .4, .5, 'highpass'), warn: () => [0, .18].forEach(d => tone(700, 700, .12, .3, 'square', A.currentTime + d)), crack: () => hiss(350, .25, .7),
     tick: () => tone(520, 520, .12, .4, 'square'), go: () => { tone(780, 1040, .4, .45, 'square'); }, join: () => [0, 4, 7].forEach((n, i) => tone(hz(69 + n), hz(69 + n), .14, .3, 'triangle', A.currentTime + i * .07)), win: () => [0, 4, 7, 12, 7, 12, 16].forEach((n, i) => tone(hz(64 + n), hz(64 + n), .22, .35, 'square', A.currentTime + i * .11)),
   })[k]?.();
