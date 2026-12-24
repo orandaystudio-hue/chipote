@@ -13,18 +13,19 @@ export function hostRoom({ onReady, onOpen, onData, onClose, onError }) {
   };
   start(); addEventListener('pagehide', () => { dead = true; peer.destroy(); });
 }
-export function joinRoom(code, uid, { onOpen, onData, onDown }) {
-  let peer, ctl, pad, timer, stopped = false, up = false;
+export function joinRoom(code, uid, { onOpen, onData, onDown, onSnap }) {
+  let peer, ctl, pad, snap, timer, stopped = false, up = false;
   const down = why => { if (stopped) return; up = false; onDown(why); clearTimeout(timer); timer = setTimeout(connect, 1500); };
   function connect() {
     clearTimeout(timer); const old = peer; peer = null; old?.destroy(); const me = peer = new Peer({ debug: 0 }), mine = f => (...a) => { if (peer === me && !stopped) f(...a); };
     timer = setTimeout(mine(() => down('lento')), 14000);
     me.on('open', mine(() => {
-      ctl = me.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { uid, ch: 'ctl' } }); pad = me.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { uid, ch: 'pad' } });
+      ctl = me.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { uid, ch: onSnap ? 'ver' : 'ctl' } }); pad = me.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { uid, ch: 'pad' } });
+      if (onSnap) { snap = me.connect(PREFIX + code, { reliable: false, serialization: 'raw', metadata: { uid, ch: 'snap' } }); snap.on('data', mine(onSnap)); }
       ctl.on('open', mine(() => { clearTimeout(timer); up = true; onOpen(); })); ctl.on('data', mine(onData)); pad.on('data', mine(onData)); ctl.on('close', mine(() => down('cerrado')));
     }));
     me.on('error', mine(e => down(e.type)));
   }
   connect();
-  return { send: m => { if (ctl?.open) ctl.send(m); }, fast: m => { const c = pad?.open ? pad : ctl; if (c?.open && (c.dataChannel?.bufferedAmount || 0) < 4096) c.send(m); }, retry: () => { if (!up || !ctl?.open) connect(); } };
+  return { stop: () => { stopped = true; clearTimeout(timer); peer?.destroy(); }, send: m => { if (ctl?.open) ctl.send(m); }, fast: m => { const c = pad?.open ? pad : ctl; if (c?.open && (c.dataChannel?.bufferedAmount || 0) < 4096) c.send(m); }, retry: () => { if (!up || !ctl?.open) connect(); } };
 }

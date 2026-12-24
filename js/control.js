@@ -27,26 +27,27 @@ function wardrobe() {
 $('#dice').onclick = () => { look = randomLook(); dress(); wardrobe(); };
 
 // conexión
+let waitT; const fail = t => { clearTimeout(waitT); $('#err').textContent = t; $('#registro').scrollTop = 0; $('#roombox').hidden = false; $('#room').value ||= code(); $('#in').disabled = false; $('#in').textContent = 'Reintentar'; };
 const status = (t, bad) => { $('#net').textContent = t; $('#net').classList.toggle('mal', !!bad); };
 function hello() { const name = cleanName($('#name').value); store.set('chipote-name', name); net.send({ t: 'hi', name, look }); }
 function enter() {
-  const c = code() || $('#room').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 6) { $('#err').textContent = 'Escribe el código de 6 letras que sale en la tele.'; $('#roombox').hidden = false; return; }
+  const typed = $('#room').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), c = !$('#roombox').hidden && typed.length === 6 ? typed : code() || typed; if (c.length !== 6) { $('#err').textContent = 'Escribe el código de 6 letras que sale debajo del QR.'; $('#roombox').hidden = false; return; }
   $('#err').textContent = ''; $('#in').disabled = true; $('#in').textContent = 'Entrando…'; screenOn();
-  if (!net) net = joinRoom(c, uid, { onOpen: hello, onData: data, onDown: why => { status(why === 'peer-unavailable' ? 'No encuentro la sala' : 'Reconectando…', true); if (!S) { $('#err').textContent = why === 'peer-unavailable' ? 'No encuentro esa sala. ¿Sigue abierta en la tele?' : 'Conectando… revisa que el cel y la tele tengan internet.'; } } });
-  else hello();
+  clearTimeout(waitT); waitT = setTimeout(() => { if (!S) fail('Está tardando. Revisa que el juego siga abierto en la compu y toca Reintentar. Si no entra, cambia de WiFi a datos o al revés.'); }, 12000);
+  net?.stop(); net = joinRoom(c, uid, { onOpen: hello, onData: data, onDown: why => { status(why === 'peer-unavailable' ? 'No encuentro la sala' : 'Reconectando…', true); if (!S && why === 'peer-unavailable') { net.stop(); fail('Esa sala ya no existe. Escanea el QR que sale ahorita en la pantalla, o escribe su código.'); } } });
 }
 function screenOn() { navigator.wakeLock?.request('screen').catch(() => {}); if (/Android/.test(navigator.userAgent)) document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
-$('#join').addEventListener('submit', e => { e.preventDefault(); enter(); }); $('#name').addEventListener('change', () => { if (S) { store.set('chipote-name', cleanName($('#name').value)); net.send({ t: 'name', name: $('#name').value }); } });
+$('#registro').addEventListener('submit', e => { e.preventDefault(); enter(); }); $('#name').addEventListener('change', () => { if (S) { store.set('chipote-name', cleanName($('#name').value)); net.send({ t: 'name', name: $('#name').value }); } });
 function data(m) {
   if (m.t === 'pong') { const ms = Math.round(performance.now() - m.at); status(ms + ' ms', ms > 120); return; }
-  if (m.t === 'lleno') { $('#err').textContent = 'La sala ya está llena: caben 6.'; $('#in').disabled = false; $('#in').textContent = 'Reintentar'; return; }
+  if (m.t === 'lleno') return void fail('La sala ya está llena: caben 6.');
   if (m.t === 'fx') { const v = { hit: Math.min(90, 15 + (m.p || 0) * 2), out: [120, 60, 220], win: [60, 40, 60, 40, 200] }[m.k]; if (v) navigator.vibrate?.(v); document.body.dataset.fx = ''; void document.body.offsetWidth; document.body.dataset.fx = m.k; return; }
-  if (m.t === 's') { const first = !S, was = S?.phase; S = m; if (first) { editing = false; } if (was !== m.phase && m.phase === 'cuenta') editing = false; draw(); }
+  if (m.t === 's') { clearTimeout(waitT); $('#err').textContent = ''; const first = !S, was = S?.phase; S = m; if (first) { editing = false; } if (was !== m.phase && m.phase === 'cuenta') editing = false; draw(); }
 }
 function draw() {
   const me = S.list[S.i]; document.body.style.setProperty('--me', uiColor(look.c1)); const fighting = !editing && !S.curse; document.body.dataset.view = editing ? 'ropa' : S.curse ? 'castigo' : 'control'; vis = editing;
-  $('#in').disabled = false; $('#in').textContent = 'Listo, al control'; $('#roombox').hidden = true; $('#mename').textContent = me?.name || ''; $('#wins').textContent = me ? `${me.wins} ganadas` : ''; $('#dress').hidden = S.phase !== 'sala' && S.phase !== 'final'; $('#lead').hidden = !S.lead || (S.phase !== 'sala' && S.phase !== 'final'); document.body.classList.toggle('lead', !$('#lead').hidden);
-  if (S.lead) { $('#start').textContent = S.phase === 'final' ? 'Volver a la sala' : '¡Empezar!'; $('#sets').replaceChildren(...(S.phase === 'final' ? [] : Object.entries(S.opts).map(([k, os]) => { const s = mk('select'); s.id = 'set-' + k; s.setAttribute('aria-label', { map: 'Mapa', goal: 'Rondas para ganar', level: 'Nivel de la máquina', total: 'Peleadores' }[k]); for (const [v, n] of os) { const o = mk('option', '', n); o.value = v; o.selected = v === S.cfg[k]; s.append(o); } s.onchange = () => net.send({ t: 'set', k, v: os[s.selectedIndex][0] }); return s; }))); }
+  $('#in').disabled = false; $('#in').textContent = 'Listo, al control'; $('#roombox').hidden = true; $('#mename').textContent = me?.name || ''; $('#wins').textContent = me ? `${me.wins} ganadas` : ''; $('#dress').hidden = S.phase !== 'sala' && S.phase !== 'final'; $('#lead').hidden = S.phase !== 'sala' && S.phase !== 'final'; $('#espera').textContent = S.lead ? '' : 'Ya estás dentro. Muévete para probar tu control.'; $('#sets').replaceChildren(); $('#start').textContent = S.phase === 'final' ? 'Volver a la sala' : '¡Empezar!'; document.body.classList.toggle('lead', !$('#lead').hidden);
+  if (S.lead) { $('#sets').replaceChildren(...(S.phase === 'final' ? [] : Object.entries(S.opts).map(([k, os]) => { const s = mk('select'); s.id = 'set-' + k; s.setAttribute('aria-label', { map: 'Mapa', goal: 'Rondas para ganar', level: 'Nivel de la máquina', total: 'Peleadores' }[k]); for (const [v, n] of os) { const o = mk('option', '', n); o.value = v; o.selected = v === S.cfg[k]; s.append(o); } s.onchange = () => net.send({ t: 'set', k, v: os[s.selectedIndex][0] }); return s; }))); }
   if (S.curse) $('#curses').replaceChildren(...S.curse.map(c => { const b = mk('button'); b.type = 'button'; b.append(mk('b', '', c.name), mk('span', '', c.desc)); b.onclick = () => { net.send({ t: 'curse', v: c.k }); S.curse = null; draw(); }; return b; })); if (!fighting) pad.clear();
 }
 $('#dress').onclick = () => { editing = true; draw(); }; $('#start').onclick = () => net.send({ t: 'go' }); $('#in').addEventListener('click', e => { if (S) { e.preventDefault(); net.send({ t: 'name', name: cleanName($('#name').value) }); editing = false; screenOn(); draw(); } });
